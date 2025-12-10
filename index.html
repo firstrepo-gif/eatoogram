@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eatogram - Live Order Board</title>
+    
+    <style>
+        /* Basic Reset */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: sans-serif;
+        }
+
+        body {
+            background-color: #f4f7f6;
+            color: #333;
+            padding: 20px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #007bff;
+        }
+
+        /* Board Container - The core of the layout */
+        .board-container {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr); /* 4 equal columns */
+            gap: 20px;
+        }
+
+        /* Column Styles */
+        .column {
+            background-color: #e9ecef;
+            border-radius: 8px;
+            padding: 15px;
+            min-height: 500px; /* Ensures columns have space */
+        }
+
+        .column h2 {
+            text-align: center;
+            margin-bottom: 15px;
+            color: #495057;
+            border-bottom: 2px solid #adb5bd;
+            padding-bottom: 10px;
+        }
+
+        /* Order Card Styles */
+        .order-card {
+            background-color: #fff;
+            border: 1px solid #ced4da;
+            border-left: 5px solid #007bff; /* Visual status marker */
+            border-radius: 6px;
+            padding: 15px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            cursor: grab;
+            transition: transform 0.2s;
+        }
+
+        .order-card:hover {
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            transform: translateY(-2px);
+        }
+
+        .order-card h3 {
+            margin-bottom: 5px;
+            color: #007bff;
+        }
+
+        .order-card p {
+            font-size: 0.9em;
+            color: #6c757d;
+            margin-bottom: 5px;
+        }
+
+        .order-card .notes {
+            font-style: italic;
+            color: #dc3545;
+            margin-top: 5px;
+        }
+
+        .order-card .timestamp {
+            display: block;
+            text-align: right;
+            font-size: 0.8em;
+            color: #adb5bd;
+        }
+
+        /* Status-specific colors for the left border */
+        .orders-list[data-status="New"] .order-card { border-left-color: #007bff; }
+        .orders-list[data-status="Preparing"] .order-card { border-left-color: #ffc107; } /* Yellow/Orange */
+        .orders-list[data-status="Ready"] .order-card { border-left-color: #28a745; }    /* Green */
+        .orders-list[data-status="Collected"] .order-card { border-left-color: #6c757d; } /* Gray */
+
+        /* --- Modal Styles --- */
+        .modal {
+            display: none; 
+            position: fixed;
+            z-index: 1;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.4); 
+        }
+
+        .modal-content {
+            background-color: #fefefe;
+            margin: 10% auto; 
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%; 
+            max-width: 500px;
+            border-radius: 8px;
+            position: relative;
+        }
+
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        .close:hover,
+        .close:focus {
+            color: #000;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        /* Form Styling */
+        #new-order-form label {
+            display: block;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        #new-order-form input[type="text"],
+        #new-order-form textarea {
+            width: 100%;
+            padding: 8px;
+            margin-top: 5px;
+            margin-bottom: 15px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            resize: vertical;
+        }
+
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1em;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Eatogram - Live Order Board</h1>
+        <button onclick="openModal()">➕ New Order</button>
+    </header>
+
+    <main class="board-container" id="order-board">
+        <section class="column" id="new-column">
+            <h2>🆕 New</h2>
+            <div class="orders-list" data-status="New" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+        </section>
+
+        <section class="column" id="preparing-column">
+            <h2>🔪 Preparing</h2>
+            <div class="orders-list" data-status="Preparing" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+        </section>
+
+        <section class="column" id="ready-column">
+            <h2>🔔 Ready</h2>
+            <div class="orders-list" data-status="Ready" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+        </section>
+
+        <section class="column" id="collected-column">
+            <h2>✅ Collected</h2>
+            <div class="orders-list" data-status="Collected" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+        </section>
+    </main>
+    
+
+    <div id="order-modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2>Add New Order</h2>
+            <form id="new-order-form">
+                <label for="customerName">Customer Name:</label>
+                <input type="text" id="customerName" required>
+
+                <label for="itemSummary">Item Summary (e.g., 2 Burgers, 1 Fries):</label>
+                <input type="text" id="itemSummary" required>
+
+                <label for="notes">Notes:</label>
+                <textarea id="notes"></textarea>
+
+                <button type="submit">Add Order</button>
+            </form>
+        </div>
+    </div>
+
+    <script type="module">
+        // 1. Import Firebase SDKs
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getFirestore, collection, addDoc, updateDoc, doc, onSnapshot, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // 2. Your web app's Firebase configuration (REPLACED WITH YOUR KEYS)
+        const firebaseConfig = {
+            apiKey: "AIzaSyCoMd0rMniexxUWQar9FWL5T5kfYtxylEY",
+            authDomain: "eatogram-f1ac4.firebaseapp.com",
+            projectId: "eatogram-f1ac4",
+            storageBucket: "eatogram-f1ac4.firebasestorage.app",
+            messagingSenderId: "1053425456872",
+            appId: "1:1053425456872:web:9b37c16fb5c208ef8f5b5d"
+        };
+
+        // 3. Initialize Firebase and Firestore
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const ordersCollection = collection(db, "orders"); // Collection name in Firestore
+
+        // --- Utility Functions ---
+
+        function formatTimestamp(timestamp) {
+            // Check if timestamp is a Firebase Timestamp object or a number
+            if (timestamp && typeof timestamp.toDate === 'function') {
+                const date = timestamp.toDate();
+                return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+            return 'N/A'; // Handle cases where timestamp might be pending or missing
+        }
+
+        // --- Rendering Functions ---
+
+        function createOrderCard(order) {
+            const card = document.createElement('div');
+            // The document ID from Firestore is used as the HTML ID for updates
+            card.className = 'order-card';
+            card.draggable = true;
+            card.id = order.id; // Use Firestore document ID
+            card.setAttribute('ondragstart', 'drag(event)');
+
+            card.innerHTML = `
+                <h3>Order ${order.id.substring(0, 4).toUpperCase()} - ${order.name}</h3>
+                <p><strong>Items:</strong> ${order.summary}</p>
+                ${order.notes ? `<p class="notes">Notes: ${order.notes}</p>` : ''}
+                <span class="timestamp">${order.status} @ ${formatTimestamp(order.timestamp)}</span>
+            `;
+            return card;
+        }
+
+        function renderOrders(ordersData) {
+            // Clear all order lists
+            document.querySelectorAll('.orders-list').forEach(list => list.innerHTML = '');
+
+            // Place each order into the correct column
+            ordersData.forEach(order => {
+                const columnList = document.querySelector(`.orders-list[data-status="${order.status}"]`);
+                if (columnList) {
+                    columnList.appendChild(createOrderCard(order));
+                }
+            });
+        }
+
+        // --- Real-Time Listener (Firestore) ---
+        
+        // Setup query to sort by timestamp (newest first, if desired)
+        const ordersQuery = query(ordersCollection, orderBy("timestamp", "desc"));
+
+        // Set up the real-time listener
+        onSnapshot(ordersQuery, (snapshot) => {
+            const currentOrders = [];
+            snapshot.forEach((doc) => {
+                // Add the Firestore document ID to the data object
+                currentOrders.push({ id: doc.id, ...doc.data() });
+            });
+            renderOrders(currentOrders);
+        }, (error) => {
+            console.error("Error fetching documents:", error);
+            alert("Connection error: Could not fetch orders in real-time.");
+        });
+
+
+        // --- Order Management (Modal & Submission) ---
+
+        const modal = document.getElementById('order-modal');
+
+        window.openModal = function() { // Expose function globally for the button click
+            modal.style.display = 'block';
+        }
+
+        window.closeModal = function() { // Expose function globally for the close button
+            modal.style.display = 'none';
+        }
+
+        document.getElementById('new-order-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const newOrderData = {
+                name: document.getElementById('customerName').value,
+                summary: document.getElementById('itemSummary').value,
+                notes: document.getElementById('notes').value,
+                status: 'New', // Always starts in the 'New' column
+                timestamp: serverTimestamp() // Use Firestore server time
+            };
+
+            try {
+                // Add new document to Firestore
+                await addDoc(ordersCollection, newOrderData);
+                
+                // Success, the real-time listener will automatically update the board.
+                this.reset();
+                closeModal();
+            } catch (e) {
+                console.error("Error adding document: ", e);
+                alert("Could not add order. Check the console for details.");
+            }
+        });
+
+        // Close modal when clicking outside of it
+        window.onclick = function(event) {
+            if (event.target == modal) {
+                closeModal();
+            }
+        }
+
+        // --- Drag and Drop Functionality (Update Status in Firestore) ---
+
+        window.allowDrop = function(ev) {
+            ev.preventDefault();
+        }
+
+        window.drag = function(ev) {
+            // Store the Firestore Document ID being dragged
+            ev.dataTransfer.setData("text/plain", ev.target.id);
+        }
+
+        window.drop = async function(ev) {
+            ev.preventDefault();
+            const orderId = ev.dataTransfer.getData("text/plain"); 
+            
+            // Find the target column (the orders-list div)
+            let targetList = ev.target;
+            while (!targetList.classList.contains('orders-list')) {
+                targetList = targetList.parentElement;
+                if (!targetList) return; // Exit if we reach the top
+            }
+
+            const newStatus = targetList.dataset.status;
+            
+            // 1. Update Firestore
+            const orderRef = doc(db, "orders", orderId);
+            try {
+                await updateDoc(orderRef, {
+                    status: newStatus,
+                    timestamp: serverTimestamp() // Update timestamp on status change
+                });
+                // The onSnapshot listener handles the DOM update, making the board real-time.
+            } catch (e) {
+                console.error("Error updating document: ", e);
+                alert("Could not update order status. Check the console for details.");
+            }
+        }
+
+    </script>
+
+</body>
+</html>
